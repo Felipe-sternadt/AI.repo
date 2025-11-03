@@ -203,3 +203,69 @@ function buildFileSnippets(files) {
     })
     .join('\n');
 }
+
+export async function answerFollowupQuestion({ question, report, technologies }) {
+  const openaiClient = getOpenAiClient();
+  if (!openaiClient) {
+    return {
+      answer:
+        'A IA de suporte não está disponível porque a variável OPENAI_API_KEY não foi configurada no servidor.',
+    };
+  }
+
+  const systemPrompt = [
+    'Você é um mentor técnico experiente atuando como consultor pós-auditoria.',
+    'Use o relatório fornecido como referência; quando faltar contexto, explique o que precisa ser verificado.',
+    'A resposta deve ser objetiva, com passos práticos e indicando prioridades claras.',
+  ].join(' ');
+
+  const sanitizedReport = JSON.stringify(
+    {
+      summary: report?.summary,
+      architectureReview: report?.architectureReview,
+      securityReview: report?.securityReview,
+      codeQuality: report?.codeQuality,
+      testingAndAutomation: report?.testingAndAutomation,
+      feedback: report?.feedback,
+      risks: report?.risks,
+      opportunities: report?.opportunities,
+      learningRoadmap: report?.learningRoadmap,
+      studyPlan: report?.studyPlan,
+      weaknessBreakdown: report?.weaknessBreakdown,
+      score: report?.score,
+      scoreRationale: report?.scoreRationale,
+    },
+    null,
+    2,
+  );
+
+  const userPrompt = `
+Pergunta do usuário:
+${question}
+
+Tecnologias detectadas: ${technologies?.length ? technologies.join(', ') : 'não identificadas'}
+
+Resumo do relatório:
+${sanitizedReport}
+
+Responda com sugestões práticas, cite arquivos ou áreas relevantes quando possível e feche com próximos passos priorizados.
+`;
+
+  try {
+    const completion = await openaiClient.chat.completions.create({
+      model: DEFAULT_MODEL,
+      temperature: 0.25,
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt },
+      ],
+    });
+
+    const answer = completion.choices[0]?.message?.content?.trim();
+    return { answer: answer ?? 'Não foi possível gerar uma resposta neste momento.' };
+  } catch (error) {
+    return {
+      answer: `Não consegui responder agora. Motivo: ${error.message}`,
+    };
+  }
+}

@@ -147,10 +147,43 @@ export default function App() {
     analyze,
   } = useRepoAnalyzer();
 
+  const [qaQuestion, setQaQuestion] = useState('');
+  const [qaHistory, setQaHistory] = useState([]);
+  const [qaLoading, setQaLoading] = useState(false);
+  const [qaError, setQaError] = useState('');
+
   const handleSubmit = (event) => {
     event?.preventDefault();
     if (!isLoading) {
       analyze();
+    }
+  };
+
+  const handleAskQuestion = async () => {
+    if (!qaQuestion.trim() || !report.summary) {
+      setQaError('Envie uma pergunta e gere um relatório antes de consultar a IA.');
+      return;
+    }
+
+    setQaLoading(true);
+    setQaError('');
+
+    try {
+      const response = await axios.post('/api/ask', {
+        question: qaQuestion,
+        report,
+        technologies: report.technologies,
+      });
+
+      const answer = response.data?.answer ?? 'Não foi possível gerar uma resposta.';
+      setQaHistory((prev) => [...prev, { question: qaQuestion.trim(), answer }]);
+      setQaQuestion('');
+    } catch (error) {
+      const fallback =
+        error?.response?.data?.message || 'Não foi possível obter a resposta agora. Tente novamente.';
+      setQaError(fallback);
+    } finally {
+      setQaLoading(false);
     }
   };
 
@@ -239,6 +272,64 @@ export default function App() {
               <EmptyState />
             )}
           </section>
+
+          {report.summary ? (
+            <section className="rounded-3xl border border-slate-800/60 bg-slate-900/60 p-6 shadow-inner shadow-slate-950/40 sm:p-8">
+              <header className="mb-6">
+                <h2 className="text-xl font-medium text-slate-100">Central de perguntas</h2>
+                <p className="mt-2 text-sm text-slate-400">
+                  Tire dúvidas sobre o relatório e receba orientações personalizadas da IA mentor.
+                </p>
+              </header>
+              <div className="space-y-6">
+                <div className="flex flex-col gap-3 sm:flex-row">
+                  <label className="sr-only" htmlFor="qaQuestion">
+                    Pergunta para a IA
+                  </label>
+                  <textarea
+                    id="qaQuestion"
+                    value={qaQuestion}
+                    onChange={(event) => setQaQuestion(event.target.value)}
+                    placeholder="Ex.: Como priorizar a refatoração do front-end nas próximas semanas?"
+                    className="min-h-[120px] w-full flex-1 rounded-2xl border border-slate-700 bg-slate-950 px-4 py-3 text-sm text-slate-200 placeholder:text-slate-500 focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAskQuestion}
+                    disabled={qaLoading}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-cyan-500 via-indigo-500 to-blue-500 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-cyan-500/30 transition hover:scale-[1.01] focus:outline-none focus:ring-2 focus:ring-cyan-400 focus:ring-offset-2 focus:ring-offset-slate-950 disabled:cursor-not-allowed disabled:opacity-65"
+                  >
+                    {qaLoading ? 'Consultando...' : 'Perguntar à IA'}
+                  </button>
+                </div>
+                {qaError ? <p className="text-sm text-rose-400">{qaError}</p> : null}
+                {qaHistory.length ? (
+                  <div className="space-y-4">
+                    {qaHistory
+                      .slice()
+                      .reverse()
+                      .map((item, index) => (
+                        <div
+                          key={`${item.question}-${index}`}
+                          className="rounded-2xl border border-slate-800 bg-slate-950/70 p-5 shadow-[0_12px_30px_rgba(15,23,42,0.45)]"
+                        >
+                          <p className="text-xs uppercase tracking-[0.3em] text-slate-500">Você perguntou</p>
+                          <p className="mt-2 text-sm text-slate-200">{item.question}</p>
+                          <p className="mt-4 text-xs uppercase tracking-[0.3em] text-indigo-300">Resposta da IA</p>
+                          <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-slate-300">
+                            {item.answer}
+                          </p>
+                        </div>
+                      ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-slate-500">
+                    Assim que enviar uma pergunta, a IA mentor registrará as respostas aqui.
+                  </p>
+                )}
+              </div>
+            </section>
+          ) : null}
         </main>
       </div>
     </div>

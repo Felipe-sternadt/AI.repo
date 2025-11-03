@@ -4,7 +4,7 @@ import express from 'express';
 import cors from 'cors';
 
 import { analyzeRepository, cleanupWorkdir, detectTechnologies } from './services/repoAnalyzer.js';
-import { generateTechnicalReport } from './services/aiReporter.js';
+import { generateTechnicalReport, answerFollowupQuestion } from './services/aiReporter.js';
 
 const app = express();
 const port = process.env.PORT ?? 4000;
@@ -74,6 +74,30 @@ app.post('/api/analyze', async (req, res) => {
     });
   } finally {
     await cleanupWorkdir(analysis?.workdir);
+  }
+});
+
+app.post('/api/ask', async (req, res) => {
+  const question = req.body?.question?.trim();
+  const report = req.body?.report;
+  const technologies = req.body?.technologies;
+
+  if (!question) {
+    return res.status(400).json({ message: 'O campo question é obrigatório.' });
+  }
+
+  if (!report) {
+    return res.status(400).json({ message: 'O relatório atual é necessário para responder perguntas.' });
+  }
+
+  try {
+    const response = await answerFollowupQuestion({ question, report, technologies });
+    res.json(response);
+  } catch (error) {
+    res.status(500).json({
+      message: 'Não foi possível responder à pergunta.',
+      details: error.message,
+    });
   }
 });
 
